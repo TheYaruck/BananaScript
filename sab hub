@@ -1,8 +1,14 @@
 --[[
-    🍌 SAB HUB v16
+    🍌 SAB HUB v19
     Banana-themed compact hub for Steal a Brainrot.
-    Categories: Code / Auto Buy / Sammy Scanner / Entity Finder.
-    v16 changes:
+    Categories: Code / Auto Buy / Sammy Scanner.
+    v19 changes:
+      - Detects cave Brainrots dynamically through Index + CustomRarity attributes.
+      - Confirms the same Secret model reaches the main conveyor before notifying.
+      - No hardcoded Secret name list and no dependency on 1x1x1x1 / Backrooms.
+      - Keeps detection event-driven; only pending Secret models are sampled.
+      - Preserves Sammy Scanner, Auto Buy, and the compact mobile notification.
+      - Compact Secret Spawn notification on phones.
       - Phone layout uses a much larger FINISH CODE touch target.
       - RKD and RESTART use larger, separated touch controls below it.
       - Header controls and the settings popup are grouped at the top-right.
@@ -28,6 +34,8 @@ if type(ENV.__SAB_HUB_CLEANUP) == "function" then
     pcall(ENV.__SAB_HUB_CLEANUP)
 
 end
+
+ENV.__SAB_ENTITY_TARGETS = nil
 
 ENV.__SAB_HUB_TOKEN = (tonumber(ENV.__SAB_HUB_TOKEN) or 0) + 1
 
@@ -601,7 +609,7 @@ local secretToast = create("Frame", {
 
     Position = UDim2.new(1, -18, 1, 130),
 
-    Size = UDim2.fromOffset(390, 124),
+    Size = UserInputService.TouchEnabled and UDim2.fromOffset(278, 86) or UDim2.fromOffset(390, 124),
 
     BackgroundColor3 = BLACK,
 
@@ -635,9 +643,9 @@ local secretToastAccent = create("Frame", {
 
     Name = "Accent",
 
-    Position = UDim2.fromOffset(0, 12),
+    Position = UDim2.fromOffset(0, UserInputService.TouchEnabled and 9 or 12),
 
-    Size = UDim2.fromOffset(5, 100),
+    Size = UserInputService.TouchEnabled and UDim2.fromOffset(4, 68) or UDim2.fromOffset(5, 100),
 
     BackgroundColor3 = YELLOW,
 
@@ -657,9 +665,9 @@ local secretToastTitle = create("TextLabel", {
 
     Name = "Title",
 
-    Position = UDim2.fromOffset(17, 8),
+    Position = UDim2.fromOffset(UserInputService.TouchEnabled and 13 or 17, UserInputService.TouchEnabled and 4 or 8),
 
-    Size = UDim2.new(1, -29, 0, 38),
+    Size = UDim2.new(1, UserInputService.TouchEnabled and -24 or -29, 0, UserInputService.TouchEnabled and 27 or 38),
 
     BackgroundTransparency = 1,
 
@@ -671,7 +679,7 @@ local secretToastTitle = create("TextLabel", {
 
     Font = Enum.Font.GothamBlack,
 
-    TextSize = 25,
+    TextSize = UserInputService.TouchEnabled and 16 or 25,
 
     TextXAlignment = Enum.TextXAlignment.Left,
 
@@ -687,9 +695,9 @@ local secretToastMessage = create("TextLabel", {
 
     Name = "BrainrotName",
 
-    Position = UDim2.fromOffset(18, 49),
+    Position = UDim2.fromOffset(UserInputService.TouchEnabled and 14 or 18, UserInputService.TouchEnabled and 32 or 49),
 
-    Size = UDim2.new(1, -30, 0, 67),
+    Size = UDim2.new(1, UserInputService.TouchEnabled and -24 or -30, 0, UserInputService.TouchEnabled and 46 or 67),
 
     BackgroundTransparency = 1,
 
@@ -701,7 +709,7 @@ local secretToastMessage = create("TextLabel", {
 
     Font = Enum.Font.GothamBlack,
 
-    TextSize = 20,
+    TextSize = UserInputService.TouchEnabled and 14 or 20,
 
     TextWrapped = true,
 
@@ -781,6 +789,14 @@ local function getSecretToastName(entry)
 
         return "НАЗВАНИЕ НЕ НАЙДЕНО"
 
+    elseif entry.name == "Выход не подтверждён" then
+
+        return "ВЫХОД НЕ ПОДТВЕРЖДЁН"
+
+    elseif entry.name == "Ожидаю подтверждения выхода..." then
+
+        return "ОЖИДАЮ ВЫХОДА..."
+
     end
 
     return "ОПРЕДЕЛЯЮ НАЗВАНИЕ..."
@@ -797,6 +813,7 @@ local function updateSecretToastEntry(entry)
 
     end
 
+    secretToastTitle.Text = entry.toastTitle or "✦  SECRET SPAWNED!"
     secretToastMessage.Text = getSecretToastName(entry)
 
 end
@@ -827,7 +844,8 @@ local function showSecretToast(entry)
 
     local viewport = camera and camera.ViewportSize or Vector2.new(800, 600)
 
-    secretToastScale.Scale = math.clamp((viewport.X - 28) / 390, 0.68, 1)
+    local toastBaseWidth = UserInputService.TouchEnabled and 278 or 390
+    secretToastScale.Scale = math.clamp((viewport.X - 20) / toastBaseWidth, 0.72, 1)
 
 
 
@@ -839,7 +857,7 @@ local function showSecretToast(entry)
 
     secretToast.Visible = true
 
-    secretToast.Position = UDim2.new(1, -18, 1, 130)
+    secretToast.Position = UDim2.new(1, UserInputService.TouchEnabled and -12 or -18, 1, UserInputService.TouchEnabled and 98 or 130)
 
     secretToast.BackgroundTransparency = 1
 
@@ -855,7 +873,7 @@ local function showSecretToast(entry)
 
     playSecretToastTween(secretToast, 0.28, {
 
-        Position = UDim2.new(1, -18, 1, -18),
+        Position = UDim2.new(1, UserInputService.TouchEnabled and -12 or -18, 1, UserInputService.TouchEnabled and -12 or -18),
 
         BackgroundTransparency = 0.06
 
@@ -885,7 +903,7 @@ local function showSecretToast(entry)
 
         local outTween = playSecretToastTween(secretToast, 0.25, {
 
-            Position = UDim2.new(1, -18, 1, 130),
+            Position = UDim2.new(1, UserInputService.TouchEnabled and -12 or -18, 1, UserInputService.TouchEnabled and 98 or 130),
 
             BackgroundTransparency = 1
 
@@ -980,7 +998,6 @@ connect(secretButton.Activated, function()
     if secretPanel.Visible then
 
         positionSecretPanel()
-
     end
 
 end)
@@ -1079,7 +1096,6 @@ local PAGE_HEIGHTS = {
 
     SammyScanner = UserInputService.TouchEnabled and 390 or 305,
 
-    EntityFinder = UserInputService.TouchEnabled and 390 or 305
 
 }
 
@@ -1141,17 +1157,16 @@ end
 
 local function createTab(name, label, index)
 
-    -- Use proportional sizing so all four tabs remain fully visible on
-    -- desktop and touch layouts, including scaled/narrow viewports.
+    -- Three proportional tabs stay fully visible on desktop and phones.
     local button = makeButton(
 
         tabBar,
 
         label,
 
-        UDim2.new((index - 1) / 4, (index - 1) * 2, 0, 0),
+        UDim2.new((index - 1) / 3, (index - 1) * 2, 0, 0),
 
-        UDim2.new(1 / 4, -4, 1, 0),
+        UDim2.new(1 / 3, -4, 1, 0),
 
         PANEL_LIGHT,
 
@@ -1182,16 +1197,13 @@ local autoPage = createPage("AutoBuy")
 
 local sammyPage = createPage("SammyScanner")
 
-local entityFinderPage = createPage("EntityFinder")
-
--- Four equal, clearly named tabs. SAMMY remains the third tab.
+-- Three equal, clearly named tabs. SAMMY remains the third tab.
 createTab("Redeem", "CODE", 1)
 
 createTab("AutoBuy", "AUTO BUY", 2)
 
 createTab("SammyScanner", "SAMMY", 3)
 
-createTab("EntityFinder", "ENTITY", 4)
 
 --// SAMMY SCANNER UI
 -- Captures exactly one complete notification; it never joins separate messages.
@@ -1417,557 +1429,7 @@ end)
 updateSammyCount()
 updateSammyCaptureButton()
 
---// ENTITY FINDER
--- Tracks matching conveyor entities after confirming that their model moves.
--- It does not depend on the floating name labels above Brainrots.
-
-local ENTITY_DEFAULT_NAMES = {
-    "LaVaccaSaturnoSaturnita",
-    "LosTralaleritos",
-    "LasTralaleritas",
-    "JobJobJobSahur",
-    "Fishboard",
-    "GraipussMedussi",
-    "Berryno",
-    "SecretLuckyBlock",
-    "TototoSahur",
-    "BlingLuming",
-    "ChicleteiraBicicleteira",
-    "ChicleteirinaBicicleteirina",
-    "Gub",
-    "Strawberrita",
-    "SirMangus",
-    "LaGrandeCombinasion",
-    "Bananito",
-    "NuclearoDinossauro",
-    "DJPanda",
-    "MoneyMoneyPuggy",
-    "BalloonBaboon",
-    "GaramaandMadundung",
-    "NoodleNoodlePoodle",
-    "TangTangKeletang",
-    "KetupatKepat",
-    "TictacSahur",
-    "KetchuruandMusturu",
-    "LavadoritoSpinito",
-    "VentolieroPavonero",
-    "CanguratoGelato",
-    "CashorCard",
-    "PizzaandRanch",
-    "BurguroandFryuro",
-    "CapitanoMoby",
-    "Cerberus",
-    "HydraSerpent",
-    "DragonCannelloni"
-}
-
-local function normalizeEntityName(value)
-    return tostring(value or ""):lower():gsub("[^%w]", "")
-end
-
-local entityTargets = {}
-local entityMatches = setmetatable({}, { __mode = "k" })
-local entityCandidates = setmetatable({}, { __mode = "k" })
-local entityRenderQueued = false
-local entityScanRunning = false
-local entityRescanRequested = false
-
--- Keep custom additions/removals across script reloads in the same session.
-if type(ENV.__SAB_ENTITY_TARGETS) == "table" then
-    for _, name in ipairs(ENV.__SAB_ENTITY_TARGETS) do
-        if type(name) == "string" and name ~= "" then
-            entityTargets[normalizeEntityName(name)] = name
-        end
-    end
-else
-    for _, name in ipairs(ENTITY_DEFAULT_NAMES) do
-        entityTargets[normalizeEntityName(name)] = name
-    end
-end
-
-local function saveEntityTargets()
-    local saved = {}
-    for _, name in pairs(entityTargets) do
-        table.insert(saved, name)
-    end
-    table.sort(saved)
-    ENV.__SAB_ENTITY_TARGETS = saved
-end
-
-saveEntityTargets()
-
-local ENTITY_MOVE_THRESHOLD = 1.0
-local ENTITY_SAMPLE_INTERVAL = 0.2
-local ENTITY_SAMPLE_COUNT = 20
-
-local entityNameBox = create("TextBox", {
-    Name = "EntityName",
-    Position = UDim2.fromOffset(8, 5),
-    Size = UDim2.new(1, -126, 0, 29),
-    BackgroundColor3 = PANEL_LIGHT,
-    BorderSizePixel = 0,
-    Text = "",
-    PlaceholderText = "Brainrot name...",
-    PlaceholderColor3 = MUTED,
-    TextColor3 = WHITE,
-    Font = Enum.Font.Gotham,
-    TextSize = 10,
-    ClearTextOnFocus = false
-}, entityFinderPage)
-addCorner(entityNameBox, 7)
-
-local entityAddButton = makeButton(
-    entityFinderPage,
-    "ADD",
-    UDim2.new(1, -112, 0, 5),
-    UDim2.fromOffset(48, 29),
-    YELLOW,
-    BLACK,
-    9
-)
-
-local entityRemoveButton = makeButton(
-    entityFinderPage,
-    "REMOVE",
-    UDim2.new(1, -59, 0, 5),
-    UDim2.fromOffset(51, 29),
-    PANEL_LIGHT,
-    WHITE,
-    8
-)
-
-local entityStatus = makeLabel(
-    entityFinderPage,
-    "CONVEYOR NAMES: " .. tostring(#ENTITY_DEFAULT_NAMES) .. " · FOUND: 0",
-    UDim2.fromOffset(8, 37),
-    UDim2.new(1, -16, 0, 18),
-    MUTED,
-    8
-)
-
-local entityScanButton = makeButton(
-    entityFinderPage,
-    "SCAN WORKSPACE",
-    UDim2.fromOffset(8, 59),
-    UDim2.fromOffset(112, 25),
-    PANEL_LIGHT,
-    WHITE,
-    8
-)
-
-local entityResultsScroll = create("ScrollingFrame", {
-    Name = "EntityResults",
-    Position = UDim2.fromOffset(8, 90),
-    Size = UDim2.new(1, -16, 1, -98),
-    BackgroundColor3 = BLACK,
-    BorderSizePixel = 0,
-    ScrollBarThickness = 3,
-    ScrollBarImageColor3 = YELLOW,
-    CanvasSize = UDim2.fromOffset(0, 0),
-    AutomaticCanvasSize = Enum.AutomaticSize.Y
-}, entityFinderPage)
-addCorner(entityResultsScroll, 7)
-
-create("UIPadding", {
-    PaddingTop = UDim.new(0, 4),
-    PaddingBottom = UDim.new(0, 4),
-    PaddingLeft = UDim.new(0, 4),
-    PaddingRight = UDim.new(0, 4)
-}, entityResultsScroll)
-
-local entityResultsLayout = create("UIListLayout", {
-    Padding = UDim.new(0, 3),
-    SortOrder = Enum.SortOrder.LayoutOrder
-}, entityResultsScroll)
-
-local function updateEntityStatus(foundCount, message)
-    local targetCount = 0
-    for _ in pairs(entityTargets) do
-        targetCount += 1
-    end
-
-    if message then
-        entityStatus.Text = message
-    else
-        entityStatus.Text = "TRACKING: " .. tostring(targetCount)
-            .. " NAMES · FOUND: " .. tostring(foundCount or 0)
-    end
-end
-
-local function queueEntityRender()
-    if entityRenderQueued then
-        return
-    end
-
-    entityRenderQueued = true
-    task.defer(function()
-        entityRenderQueued = false
-        if not alive() or not entityResultsScroll.Parent then
-            return
-        end
-
-        for _, child in ipairs(entityResultsScroll:GetChildren()) do
-            if child:IsA("Frame") or child:IsA("TextLabel") then
-                child:Destroy()
-            end
-        end
-
-        local grouped = {}
-        for model, key in pairs(entityMatches) do
-            if not model or not model.Parent or not entityTargets[key] then
-                entityMatches[model] = nil
-            else
-                grouped[key] = (grouped[key] or 0) + 1
-            end
-        end
-
-        local keys = {}
-        local foundCount = 0
-        for key, count in pairs(grouped) do
-            table.insert(keys, key)
-            foundCount += count
-        end
-
-        table.sort(keys, function(a, b)
-            return entityTargets[a]:lower() < entityTargets[b]:lower()
-        end)
-
-        if #keys == 0 then
-            local empty = makeLabel(
-                entityResultsScroll,
-                "No matching conveyor entities found.",
-                UDim2.fromOffset(0, 0),
-                UDim2.new(1, -8, 0, 34),
-                MUTED,
-                9
-            )
-            empty.TextXAlignment = Enum.TextXAlignment.Center
-            empty.LayoutOrder = 1
-        else
-            for index, key in ipairs(keys) do
-                local row = create("Frame", {
-                    Name = "EntityResult",
-                    Size = UDim2.new(1, -6, 0, 27),
-                    BackgroundColor3 = PANEL_LIGHT,
-                    BorderSizePixel = 0,
-                    LayoutOrder = index
-                }, entityResultsScroll)
-                addCorner(row, 6)
-
-                makeLabel(
-                    row,
-                    entityTargets[key],
-                    UDim2.fromOffset(7, 0),
-                    UDim2.new(1, -78, 1, 0),
-                    WHITE,
-                    9
-                )
-
-                local countLabel = makeLabel(
-                    row,
-                    "FOUND ×" .. tostring(grouped[key]),
-                    UDim2.new(1, -73, 0, 0),
-                    UDim2.fromOffset(68, 27),
-                    GREEN,
-                    8
-                )
-                countLabel.TextXAlignment = Enum.TextXAlignment.Right
-            end
-        end
-
-        updateEntityStatus(foundCount)
-
-        task.defer(function()
-            if entityResultsScroll.Parent then
-                entityResultsScroll.CanvasSize = UDim2.fromOffset(
-                    0,
-                    entityResultsLayout.AbsoluteContentSize.Y + 8
-                )
-            end
-        end)
-    end)
-end
-
-local function getEntityRoot(object)
-    local current = object
-    while current and current ~= workspace do
-        if current:IsA("Model") then
-            return current
-        end
-        current = current.Parent
-    end
-
-    if object and object:IsA("BasePart") then
-        return object
-    end
-
-    return nil
-end
-
-local function getEntityPosition(root)
-    if not root or not root.Parent then
-        return nil
-    end
-
-    if root:IsA("Model") then
-        local ok, pivot = pcall(function()
-            return root:GetPivot()
-        end)
-        if ok and pivot then
-            return pivot.Position
-        end
-    elseif root:IsA("BasePart") then
-        return root.Position
-    end
-
-    return nil
-end
-
-local function findEntityTarget(value)
-    local key = normalizeEntityName(value)
-    if key ~= "" and entityTargets[key] then
-        return key
-    end
-    return nil
-end
-
-local function getEntityNameFromObject(object)
-    local key = findEntityTarget(object.Name)
-    if key then
-        return key
-    end
-
-    for _, attributeName in ipairs({ "BrainrotName", "EntityName", "DisplayName" }) do
-        local attributeValue = object:GetAttribute(attributeName)
-        key = findEntityTarget(attributeValue)
-        if key then
-            return key
-        end
-    end
-
-    if object:IsA("ProximityPrompt") then
-        local promptName = tostring(object.ObjectText or "")
-        promptName = promptName:gsub("%s*%$[%d,%.]+[KMBkmb]?%s*$", "")
-        key = findEntityTarget(promptName)
-        if key then
-            return key
-        end
-    end
-
-    return nil
-end
-
-local function confirmMovingEntity(root, key)
-    if not root or not root:IsDescendantOf(workspace) or entityMatches[root] == key then
-        return
-    end
-
-    local existing = entityCandidates[root]
-    if existing and existing.key == key then
-        return
-    end
-
-    local firstPosition = getEntityPosition(root)
-    if not firstPosition then
-        return
-    end
-
-    local candidate = {
-        key = key,
-        firstPosition = firstPosition
-    }
-    entityCandidates[root] = candidate
-
-    task.spawn(function()
-        for _ = 1, ENTITY_SAMPLE_COUNT do
-            task.wait(ENTITY_SAMPLE_INTERVAL)
-
-            if not alive()
-                or not root.Parent
-                or entityCandidates[root] ~= candidate then
-                return
-            end
-
-            local currentPosition = getEntityPosition(root)
-            if currentPosition
-                and (currentPosition - candidate.firstPosition).Magnitude >= ENTITY_MOVE_THRESHOLD then
-
-                entityMatches[root] = key
-                entityCandidates[root] = nil
-                queueEntityRender()
-                return
-            end
-        end
-
-        if entityCandidates[root] == candidate then
-            entityCandidates[root] = nil
-        end
-    end)
-end
-
-local function inspectEntityObject(object)
-    if not alive() or not object or not object.Parent then
-        return
-    end
-
-    local key = getEntityNameFromObject(object)
-    if not key then
-        return
-    end
-
-    local root = getEntityRoot(object)
-    if root then
-        confirmMovingEntity(root, key)
-    end
-end
-
-local function scanEntityWorkspace()
-    if not alive() then
-        return
-    end
-
-    if entityScanRunning then
-        entityRescanRequested = true
-        return
-    end
-
-    entityScanRunning = true
-    updateEntityStatus(0, "SCANNING WORKSPACE...")
-
-    task.spawn(function()
-        local ok, descendants = pcall(function()
-            return workspace:GetDescendants()
-        end)
-
-        if not ok or type(descendants) ~= "table" then
-            entityScanRunning = false
-            updateEntityStatus(0, "WORKSPACE SCAN FAILED")
-            return
-        end
-
-        for index, object in ipairs(descendants) do
-            if not alive() then
-                entityScanRunning = false
-                return
-            end
-
-            inspectEntityObject(object)
-
-            -- Yield periodically so a large SAB map does not freeze the client.
-            if index % 300 == 0 then
-                task.wait()
-            end
-        end
-
-        entityScanRunning = false
-        queueEntityRender()
-        updateEntityStatus(0, "SCAN COMPLETE · TRACKING LIVE")
-
-        if entityRescanRequested and alive() then
-            entityRescanRequested = false
-            task.defer(scanEntityWorkspace)
-        end
-    end)
-end
-
-local function addEntityTarget()
-    local name = tostring(entityNameBox.Text or "")
-    name = name:gsub("^%s+", ""):gsub("%s+$", "")
-    local key = normalizeEntityName(name)
-
-    if key == "" then
-        updateEntityStatus(0, "ENTER A BRAINROT NAME FIRST")
-        return
-    end
-
-    if entityTargets[key] then
-        updateEntityStatus(0, "ALREADY TRACKING: " .. entityTargets[key])
-        return
-    end
-
-    entityTargets[key] = name
-    saveEntityTargets()
-    entityNameBox.Text = ""
-    scanEntityWorkspace()
-    queueEntityRender()
-end
-
-local function removeEntityTarget()
-    local name = tostring(entityNameBox.Text or "")
-    name = name:gsub("^%s+", ""):gsub("%s+$", "")
-    local key = normalizeEntityName(name)
-
-    if key == "" or not entityTargets[key] then
-        updateEntityStatus(0, "NAME NOT IN THE TRACKING LIST")
-        return
-    end
-
-    entityTargets[key] = nil
-    saveEntityTargets()
-
-    for root, matchedKey in pairs(entityMatches) do
-        if matchedKey == key then
-            entityMatches[root] = nil
-        end
-    end
-
-    for root, candidate in pairs(entityCandidates) do
-        if candidate.key == key then
-            entityCandidates[root] = nil
-        end
-    end
-
-    entityNameBox.Text = ""
-    queueEntityRender()
-end
-
-connect(entityAddButton.Activated, addEntityTarget)
-connect(entityRemoveButton.Activated, removeEntityTarget)
-connect(entityScanButton.Activated, scanEntityWorkspace)
-
-connect(entityNameBox.FocusLost, function(enterPressed)
-    if enterPressed then
-        addEntityTarget()
-    end
-end)
-
-connect(workspace.DescendantAdded, function(object)
-    inspectEntityObject(object)
-
-    -- Some conveyor models receive their final name/attributes just after replication.
-    if object:IsA("Model") or object:IsA("ProximityPrompt") then
-        task.delay(0.25, function()
-            if alive() then
-                inspectEntityObject(object)
-            end
-        end)
-
-        task.delay(1, function()
-            if alive() then
-                inspectEntityObject(object)
-            end
-        end)
-    end
-end)
-
-connect(workspace.DescendantRemoving, function(object)
-    -- Only clear a tracked root when that root itself is leaving Workspace.
-    -- Removing a Purchase prompt should not hide an entity that is still present.
-    local isTrackedRoot = object:IsA("Model")
-        or (object:IsA("BasePart") and (entityMatches[object] or entityCandidates[object]))
-
-    if isTrackedRoot then
-        entityCandidates[object] = nil
-        if entityMatches[object] then
-            entityMatches[object] = nil
-            queueEntityRender()
-        end
-    end
-end)
-
-task.defer(scanEntityWorkspace)
-updateEntityStatus(0)
-
+--// ENTITY FINDER REMOVED: Secret Spawn uses model attributes, not a hardcoded name list.
 
 --// MINIMIZE / RESTORE
 
@@ -2534,7 +1996,6 @@ finishCollection = function(reason)
     deliverCode(code)
 
 end
-
 local function addFragment(raw)
 
     if not collecting then
@@ -3138,278 +2599,276 @@ end
 
 
 --// SECRET SPAWN DETECTOR
+-- Detect the actual Secret model in the cave by its attributes, then confirm
+-- that SAME model reaches the main conveyor. No hardcoded Brainrot-name list,
+-- no dependency on 1x1x1x1 / Backrooms, and no repeated Workspace-wide scans.
 
-local promptArrivalTimes = setmetatable({}, { __mode = "k" })
+-- Coordinates learned from the user's live V3/V4 diagnostics.
+local SECRET_CAVE_CENTER = Vector3.new(-420, -16, -251)
+local SECRET_MAIN_TRACK_CENTER = Vector3.new(-411, -9, -134)
+local SECRET_CAVE_RADIUS = 75
+local SECRET_TRACK_RADIUS = 48
+local SECRET_MIN_ROUTE_DISTANCE = 65
+local SECRET_CANDIDATE_TTL = 180
+local SECRET_EXIT_TIMEOUT = 45
+local SECRET_TRACK_SAMPLE_INTERVAL = 0.12
 
-local claimedSecretPrompts = setmetatable({}, { __mode = "k" })
-
+local secretModelRecords = setmetatable({}, { __mode = "k" })
+local secretModelWatchers = setmetatable({}, { __mode = "k" })
+local secretCandidateOrder = {}
+local activeSecretEvents = {}
 local watchedChatText = setmetatable({}, { __mode = "k" })
 
--- Keep independent cooldowns so a Brainrot and a Lucky Block announcement
-
--- do not suppress each other if they happen close together.
-
 local lastSecretAnnouncementAt = {
-
     brainrot = 0,
-
     luckyBlock = 0
-
 }
 
-
-
--- A Secret announcement should only match a prompt that appeared very close
-
--- to that announcement. This prevents an unrelated older Brainrot from being reused.
-
-local SECRET_PROMPT_PRE_WINDOW = 0.5
-
-local SECRET_PROMPT_POST_WINDOW = 1.75
-
-
-
-local function getPromptDisplayName(prompt)
-    local objectText = tostring(prompt and prompt.ObjectText or "")
-    local name = objectText:gsub("%s*%$[%d,%.]+[KMBkmb]?%s*$", "")
-    name = name:gsub("^%s+", ""):gsub("%s+$", "")
-
-    if name == "" then
-        local model = getPromptModel(prompt)
-        name = model and tostring(model.Name) or ""
-    end
-
-    local lowered = name:lower()
-    if lowered == "brainrot" or lowered == "secret brainrot" or lowered == "purchase" then
+local function getSecretModelPosition(model)
+    if not model or not model.Parent then
         return nil
     end
-    return name ~= "" and name or nil
+    local ok, pivot = pcall(function()
+        return model:GetPivot()
+    end)
+    return ok and pivot and pivot.Position or nil
 end
 
--- In the 1x1x1x1 ritual a preview may be visible before the actual conveyor item.
--- Read the owning model's pivot so we can distinguish a stationary preview from
--- the Brainrot that physically travels along the conveyor.
-local function getPromptWorldPosition(prompt)
-    local model = getPromptModel(prompt)
-    if model then
-        local ok, pivot = pcall(function()
-            return model:GetPivot()
-        end)
-        if ok and pivot then
-            return pivot.Position
+local function isSecretModel(model)
+    if not model or not model:IsA("Model") or not model:IsDescendantOf(workspace) then
+        return false
+    end
+    local name = model:GetAttribute("Index")
+    return type(name) == "string"
+        and name ~= ""
+        and model:GetAttribute("CustomRarity") == "Secret"
+        and model:GetAttribute("IsFake") ~= true
+end
+
+local function pruneSecretCandidates(now)
+    for index = #secretCandidateOrder, 1, -1 do
+        local record = secretCandidateOrder[index]
+        if not record.model.Parent
+            or now - record.createdAt > SECRET_CANDIDATE_TTL then
+            if record.model then
+                secretModelRecords[record.model] = nil
+            end
+            table.remove(secretCandidateOrder, index)
         end
     end
-
-    local parent = prompt and prompt.Parent
-    if parent and parent:IsA("BasePart") then
-        return parent.Position
-    end
-    return nil
 end
 
-local SECRET_CONVEYOR_MOVE_THRESHOLD = 1.0
+local function attachSecretCandidate(context, record)
+    if context.model or record.used or not record.model.Parent then
+        return false
+    end
+    record.used = true
+    context.model = record.model
+    context.name = record.name
+    context.cavePosition = record.position
+    context.attachedAt = os.clock()
+    return true
+end
 
-local function rememberNewPrompt(prompt, addedAt)
-
-    if not prompt:IsA("ProximityPrompt") then
-
+local function registerSecretCaveModel(model)
+    if not isSecretModel(model) then
         return
-
     end
 
+    local existing = secretModelRecords[model]
+    local position = getSecretModelPosition(model)
+    if not position or (position - SECRET_CAVE_CENTER).Magnitude > SECRET_CAVE_RADIUS then
+        return
+    end
 
+    local name = tostring(model:GetAttribute("Index"))
+    if existing then
+        existing.name = name
+        existing.position = position
+        return
+    end
 
-    -- Some games fill ActionText/ObjectText just after parenting the prompt.
+    local now = os.clock()
+    pruneSecretCandidates(now)
 
-    local function tryRemember()
+    local record = {
+        model = model,
+        name = name,
+        position = position,
+        createdAt = now,
+        used = false
+    }
+    secretModelRecords[model] = record
+    table.insert(secretCandidateOrder, record)
 
-        if alive() and prompt.Parent and not promptArrivalTimes[prompt]
-
-            and isBrainrotPurchasePrompt(prompt) then
-
-            promptArrivalTimes[prompt] = addedAt
-
+    -- If the system announcement arrived just before the model replicated,
+    -- attach this cave candidate to the waiting event.
+    for context in pairs(activeSecretEvents) do
+        if not context.model and now <= context.deadline then
+            attachSecretCandidate(context, record)
         end
-
     end
-
-
-
-    for _, delaySeconds in ipairs({ 0.08, 0.35, 0.9, 1.5 }) do
-
-        task.delay(delaySeconds, tryRemember)
-
-    end
-
 end
 
-
-
--- Existing prompts are a baseline, not evidence of a newly spawned Secret.
-
-for _, object in ipairs(workspace:GetDescendants()) do
-
-    if object:IsA("ProximityPrompt") then
-
-        promptArrivalTimes[object] = -math.huge
-
+local function watchSecretModel(model)
+    if not model:IsA("Model") or secretModelWatchers[model] then
+        return
     end
 
+    local watcher = { connections = {} }
+    secretModelWatchers[model] = watcher
+    local function bind(signal)
+        local connection = signal:Connect(function()
+            if alive() then
+                registerSecretCaveModel(model)
+            end
+        end)
+        table.insert(watcher.connections, connection)
+        table.insert(connections, connection)
+    end
+
+    bind(model:GetAttributeChangedSignal("Index"))
+    bind(model:GetAttributeChangedSignal("CustomRarity"))
+    bind(model:GetAttributeChangedSignal("IsFake"))
+    registerSecretCaveModel(model)
+end
+
+connect(workspace.DescendantRemoving, function(object)
+    if object:IsA("Model") then
+        local watcher = secretModelWatchers[object]
+        if watcher then
+            for _, connection in ipairs(watcher.connections) do
+                pcall(function()
+                    connection:Disconnect()
+                end)
+            end
+            secretModelWatchers[object] = nil
+        end
+        secretModelRecords[object] = nil
+    end
+end)
+
+-- One startup pass handles a cave Secret that already exists when the hub loads.
+for _, object in ipairs(workspace:GetDescendants()) do
+    if object:IsA("Model") then
+        watchSecretModel(object)
+    end
 end
 
 connect(workspace.DescendantAdded, function(object)
-
-    if object:IsA("ProximityPrompt") then
-
-        rememberNewPrompt(object, os.clock())
-
+    if object:IsA("Model") then
+        watchSecretModel(object)
     end
-
 end)
 
+local function finishSecretEvent(context, confirmed)
+    activeSecretEvents[context] = nil
+    if not alive() then
+        return
+    end
 
+    if confirmed and context.model and context.name then
+        local entry = {
+            time = os.date("%H:%M:%S"),
+            name = context.name,
+            identified = true,
+            toastTitle = "✦  SECRET EXIT CONFIRMED!"
+        }
+        table.insert(secretEntries, 1, entry)
+        while #secretEntries > 20 do
+            table.remove(secretEntries)
+        end
+        renderSecretEntries()
+        showSecretToast(entry)
+        print("[SAB SECRET] CONFIRMED:", context.name, "| MAIN CONVEYOR")
+    else
+        print("[SAB SECRET] No matching cave Secret reached the main conveyor.")
+    end
+end
 
 local function registerSecretAnnouncement()
-
     if not alive() then
-
         return
-
     end
-
-
 
     local now = os.clock()
-
     if now - lastSecretAnnouncementAt.brainrot < 2 then
-
         return
-
     end
-
     lastSecretAnnouncementAt.brainrot = now
+    pruneSecretCandidates(now)
 
-
-
-    local entry = {
-
-        time = os.date("%H:%M:%S"),
-
-        name = "Определяю Brainrot...",
-
-        identified = false
-
+    local context = {
+        now = now,
+        deadline = now + SECRET_EXIT_TIMEOUT,
+        model = nil,
+        name = nil
     }
+    activeSecretEvents[context] = true
 
-    table.insert(secretEntries, 1, entry)
-
-    while #secretEntries > 20 do
-
-        table.remove(secretEntries)
-
+    -- Prefer the newest unused Secret model already detected in the cave.
+    for index = #secretCandidateOrder, 1, -1 do
+        local record = secretCandidateOrder[index]
+        if now - record.createdAt <= SECRET_CANDIDATE_TTL
+            and not record.used
+            and record.model.Parent then
+            if attachSecretCandidate(context, record) then
+                break
+            end
+        end
     end
-
-    renderSecretEntries()
-
-    showSecretToast(entry)
-
-
 
     task.spawn(function()
-        local candidates = {}
-        local candidateCount = 0
-        local deadline = now + SECRET_PROMPT_POST_WINDOW + 0.25
+        local lastSample = 0
+        while alive() and os.clock() < context.deadline do
+            local current = os.clock()
 
-        -- Do not stop at the first prompt. Ritual previews and the real conveyor
-        -- Brainrot can appear close together, so observe the entire spawn window.
-        while alive() and os.clock() < deadline do
-            for prompt, addedAt in pairs(promptArrivalTimes) do
-                local closeToAnnouncement = addedAt >= now - SECRET_PROMPT_PRE_WINDOW
-                    and addedAt <= now + SECRET_PROMPT_POST_WINDOW
-
-                if closeToAnnouncement
-                    and not claimedSecretPrompts[prompt]
-                    and prompt.Parent
-                    and isBrainrotPurchasePrompt(prompt) then
-
-                    local displayName = getPromptDisplayName(prompt)
-                    if displayName then
-                        local position = getPromptWorldPosition(prompt)
-                        local candidate = candidates[prompt]
-
-                        if not candidate then
-                            candidateCount += 1
-                            candidates[prompt] = {
-                                addedAt = addedAt,
-                                name = displayName,
-                                firstPosition = position,
-                                lastPosition = position,
-                                travelDistance = 0
-                            }
-                        else
-                            candidate.name = displayName
-                            if position and candidate.firstPosition then
-                                candidate.lastPosition = position
-                                candidate.travelDistance = (position - candidate.firstPosition).Magnitude
-                            elseif position then
-                                candidate.firstPosition = position
-                                candidate.lastPosition = position
-                            end
+            if not context.model then
+                pruneSecretCandidates(current)
+                for index = #secretCandidateOrder, 1, -1 do
+                    local record = secretCandidateOrder[index]
+                    if current - record.createdAt <= SECRET_CANDIDATE_TTL
+                        and not record.used
+                        and record.model.Parent then
+                        if attachSecretCandidate(context, record) then
+                            break
                         end
                     end
                 end
             end
-            task.wait(0.1)
-        end
 
-        local bestMovingPrompt = nil
-        local bestMovingDistance = -1
-        local bestMovingTimeDistance = math.huge
-        local fallbackPrompt = nil
-        local fallbackTimeDistance = math.huge
+            if context.model and current - lastSample >= SECRET_TRACK_SAMPLE_INTERVAL then
+                lastSample = current
+                local position = getSecretModelPosition(context.model)
+                if not position then
+                    break
+                end
 
-        for prompt, candidate in pairs(candidates) do
-            if prompt.Parent and not claimedSecretPrompts[prompt] then
-                local timeDistance = math.abs(candidate.addedAt - now)
-                if candidate.travelDistance >= SECRET_CONVEYOR_MOVE_THRESHOLD then
-                    if candidate.travelDistance > bestMovingDistance
-                        or (candidate.travelDistance == bestMovingDistance and timeDistance < bestMovingTimeDistance) then
-                        bestMovingPrompt = prompt
-                        bestMovingDistance = candidate.travelDistance
-                        bestMovingTimeDistance = timeDistance
+                local distanceFromCave = (position - SECRET_CAVE_CENTER).Magnitude
+                local distanceToTrack = (position - SECRET_MAIN_TRACK_CENTER).Magnitude
+
+                local carried = false
+                for _, attributeName in ipairs({ "IsCarried", "Carried", "IsHeld", "Held" }) do
+                    if context.model:GetAttribute(attributeName) == true then
+                        carried = true
+                        break
                     end
-                elseif timeDistance < fallbackTimeDistance then
-                    fallbackPrompt = prompt
-                    fallbackTimeDistance = timeDistance
+                end
+
+                if not carried
+                    and distanceFromCave >= SECRET_MIN_ROUTE_DISTANCE
+                    and distanceToTrack <= SECRET_TRACK_RADIUS then
+                    finishSecretEvent(context, true)
+                    return
                 end
             end
+
+            task.wait(0.08)
         end
 
-        -- Prefer the model that travelled along the conveyor. Use timing-only
-        -- fallback only when exactly one fresh candidate exists; with multiple
-        -- candidates, a stationary preview must not be reported as the spawned item.
-        local bestPrompt = bestMovingPrompt
-        if not bestPrompt and candidateCount == 1 then
-            bestPrompt = fallbackPrompt
-        end
-        if bestPrompt then
-            claimedSecretPrompts[bestPrompt] = true
-            local candidate = candidates[bestPrompt]
-            entry.name = candidate and candidate.name or getPromptDisplayName(bestPrompt) or "Название не найдено"
-            entry.identified = candidate ~= nil or entry.name ~= "Название не найдено"
-        else
-            entry.name = "Название не найдено"
-            entry.identified = false
-        end
-
-        renderSecretEntries()
-        updateSecretToastEntry(entry)
-
+        finishSecretEvent(context, false)
     end)
-
 end
-
-
 
 local function registerSecretLuckyBlockAnnouncement()
 
@@ -3536,7 +2995,6 @@ local function isInsideChatGui(object)
             return true
 
         end
-
         current = current.Parent
 
     end
@@ -4141,14 +3599,14 @@ task.spawn(setupNotificationWatcher)
 
 print("================================")
 
-print("🍌 SAB HUB v16 LOADED | Ritual Conveyor Matching + Sammy Scanner")
+print("🍌 SAB HUB v19 LOADED | Cave Secret attribute + main conveyor confirmation")
 
-print("Categories: Code / Auto Buy / Sammy Scanner / Entity Finder")
+print("Categories: Code / Auto Buy / Sammy Scanner")
 
 print("Sammy Scanner: one complete TopNotification message per capture")
 
-print("Entity Finder: conveyor movement filter + editable Brainrot name list")
+print("Secret Detector: cave CustomRarity=Secret + same-model main conveyor confirmation")
 
-print("Secret Spawn List + conveyor-motion matching + compact mobile history panel")
+print("Secret Spawn List + compact mobile toast | Sammy Scanner + Auto Buy preserved")
 
 print("================================")
