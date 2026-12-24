@@ -1,18 +1,17 @@
 --[[
-    🍌 SAB HUB v19.1
+    🍌 SAB HUB v19.2
     Banana-themed compact hub for Steal a Brainrot.
-    Categories: Code / Auto Buy / Sammy Scanner.
+    Categories: Code / Auto Buy.
     v19 changes:
       - Detects cave Brainrots dynamically through Index + CustomRarity attributes.
       - Confirms the same Secret model reaches the main conveyor before notifying.
       - No hardcoded Secret name list and no dependency on 1x1x1x1 / Backrooms.
       - Keeps detection event-driven; only pending Secret models are sampled.
-      - Preserves Sammy Scanner, Auto Buy, and the compact mobile notification.
+      - Removes the obsolete Sammy Scanner tab; keeps Code and Auto Buy.
       - Compact Secret Spawn notification on phones.
       - Phone layout uses a much larger FINISH CODE touch target.
       - RKD and RESTART use larger, separated touch controls below it.
       - Header controls and the settings popup are grouped at the top-right.
-      - Sammy Scanner captures one complete TopNotification message at a time.
       - Desktop layout remains compact; Sammy page expands only when opened.
 ]]
 --// ENVIRONMENT / PREVIOUS VERSION CLEANUP
@@ -1094,7 +1093,6 @@ local PAGE_HEIGHTS = {
 
     AutoBuy = UserInputService.TouchEnabled and 350 or 260,
 
-    SammyScanner = UserInputService.TouchEnabled and 390 or 305,
 
 
 }
@@ -1164,9 +1162,9 @@ local function createTab(name, label, index)
 
         label,
 
-        UDim2.new((index - 1) / 3, (index - 1) * 2, 0, 0),
+        UDim2.new((index - 1) / 2, (index - 1) * 2, 0, 0),
 
-        UDim2.new(1 / 3, -4, 1, 0),
+        UDim2.new(1 / 2, -3, 1, 0),
 
         PANEL_LIGHT,
 
@@ -1195,239 +1193,11 @@ local redeemPage = createPage("Redeem")
 
 local autoPage = createPage("AutoBuy")
 
-local sammyPage = createPage("SammyScanner")
-
--- Three equal, clearly named tabs. SAMMY remains the third tab.
+-- Two tabs only: Code and Auto Buy.
 createTab("Redeem", "CODE", 1)
-
 createTab("AutoBuy", "AUTO BUY", 2)
 
-createTab("SammyScanner", "SAMMY", 3)
-
-
---// SAMMY SCANNER UI
--- Captures exactly one complete notification; it never joins separate messages.
-local sammyCaptureArmed = false
-
--- Keep Sammy Scanner memory in the executor environment so it survives
--- GUI rebuilds / script re-execution in the same game session.
-local latestTopNotificationText = tostring(ENV.__SAB_SAMMY_LAST_NOTIFICATION or "")
-local savedSammyMessage = tostring(ENV.__SAB_SAMMY_SAVED_MESSAGE or "")
-
-local sammyStatus = makeLabel(
-    sammyPage,
-    "Готово. Можно считать последнее сообщение или ждать следующее.",
-    UDim2.fromOffset(8, 5),
-    UDim2.new(1, -16, 0, 25),
-    MUTED,
-    9
-)
-
-local sammyMessageBox = create("TextBox", {
-    Name = "SammyMessage",
-    Position = UDim2.fromOffset(8, 33),
-    Size = UDim2.new(1, -16, 0, UserInputService.TouchEnabled and 150 or 95),
-    BackgroundColor3 = PANEL_LIGHT,
-    BorderSizePixel = 0,
-    Text = savedSammyMessage,
-    PlaceholderText = "Sammy message will appear here...",
-    PlaceholderColor3 = MUTED,
-    TextColor3 = WHITE,
-    Font = Enum.Font.Gotham,
-    TextSize = UserInputService.TouchEnabled and 13 or 11,
-    TextWrapped = true,
-    TextXAlignment = Enum.TextXAlignment.Left,
-    TextYAlignment = Enum.TextYAlignment.Top,
-    ClearTextOnFocus = false,
-    MultiLine = true,
-    TextEditable = false,
-    Active = true,
-    Selectable = true
-}, sammyPage)
-addCorner(sammyMessageBox, 7)
-
-local sammyCount = makeLabel(
-    sammyPage,
-    "0 CHARACTERS · ONE MESSAGE",
-    UDim2.fromOffset(8, UserInputService.TouchEnabled and 187 or 133),
-    UDim2.new(1, -16, 0, 17),
-    MUTED,
-    8
-)
-sammyCount.TextXAlignment = Enum.TextXAlignment.Right
-
-local sammyLastButton = makeButton(
-    sammyPage,
-    "SCAN LAST",
-    UDim2.fromOffset(8, UserInputService.TouchEnabled and 210 or 158),
-    UserInputService.TouchEnabled and UDim2.fromOffset(148, 34) or UDim2.fromOffset(124, 28),
-    PANEL_LIGHT,
-    WHITE,
-    10
-)
-
-local sammyNextButton = makeButton(
-    sammyPage,
-    "CAPTURE NEXT",
-    UserInputService.TouchEnabled and UDim2.fromOffset(164, 210) or UDim2.fromOffset(148, 158),
-    UserInputService.TouchEnabled and UDim2.fromOffset(148, 34) or UDim2.fromOffset(124, 28),
-    PANEL_LIGHT,
-    WHITE,
-    10
-)
-
-local sammyCopyButton = makeButton(
-    sammyPage,
-    "COPY MESSAGE",
-    UDim2.fromOffset(8, UserInputService.TouchEnabled and 251 or 190),
-    UserInputService.TouchEnabled and UDim2.fromOffset(148, 34) or UDim2.fromOffset(124, 28),
-    YELLOW,
-    BLACK,
-    10
-)
-
-local sammyClearButton = makeButton(
-    sammyPage,
-    "CLEAR",
-    UserInputService.TouchEnabled and UDim2.fromOffset(164, 251) or UDim2.fromOffset(148, 188),
-    UserInputService.TouchEnabled and UDim2.fromOffset(148, 34) or UDim2.fromOffset(124, 28),
-    PANEL_LIGHT,
-    WHITE,
-    10
-)
-
-local function updateSammyCount()
-    local length = #sammyMessageBox.Text
-    pcall(function()
-        length = utf8.len(sammyMessageBox.Text) or length
-    end)
-    sammyCount.Text = tostring(length) .. " CHARACTERS · ONE MESSAGE"
-end
-
-local function updateSammyCaptureButton()
-    sammyNextButton.Text = sammyCaptureArmed and "CANCEL SCAN" or "CAPTURE NEXT"
-    sammyNextButton.BackgroundColor3 = sammyCaptureArmed and YELLOW or PANEL_LIGHT
-    sammyNextButton.TextColor3 = sammyCaptureArmed and BLACK or WHITE
-end
-
-local function setSammyMessage(rawText, statusText)
-    local messageText = tostring(rawText or ""):gsub("<.->", "")
-    if messageText:gsub("%s", "") == "" then
-        return false
-    end
-
-    -- Direct assignment is intentional: a riddle is always one complete message.
-    sammyMessageBox.Text = messageText
-    ENV.__SAB_SAMMY_SAVED_MESSAGE = messageText
-    updateSammyCount()
-    sammyStatus.Text = statusText or "Сообщение Sammy захвачено. Можно копировать."
-    sammyStatus.TextColor3 = GREEN
-    return true
-end
-
-local function isSammyRelatedMessage(rawText)
-    local lower = tostring(rawText or ""):lower()
-    return lower:find("sammy", 1, true) ~= nil
-        or lower:find("riddle", 1, true) ~= nil
-end
-
-local function queueSammyNotification(rawText, sourceLabel)
-    rawText = tostring(rawText or "")
-    if rawText == "" then
-        return
-    end
-
-    latestTopNotificationText = rawText
-    ENV.__SAB_SAMMY_LAST_NOTIFICATION = rawText
-    local armedAtDetection = sammyCaptureArmed
-    if not armedAtDetection and not isSammyRelatedMessage(rawText) then
-        return
-    end
-
-    -- Let the UI finish assigning the full Text value before storing it.
-    task.delay(0.08, function()
-        if not alive() then
-            return
-        end
-        if armedAtDetection and not sammyCaptureArmed then
-            return
-        end
-        if sourceLabel and (not sourceLabel.Parent or sourceLabel.Text ~= rawText) then
-            return
-        end
-
-        if setSammyMessage(rawText, "Сообщение захвачено целиком. Можно копировать." ) then
-            if armedAtDetection then
-                sammyCaptureArmed = false
-                updateSammyCaptureButton()
-            end
-        end
-    end)
-end
-
-connect(sammyMessageBox:GetPropertyChangedSignal("Text"), updateSammyCount)
-
-connect(sammyLastButton.Activated, function()
-    if latestTopNotificationText and latestTopNotificationText ~= "" then
-        setSammyMessage(latestTopNotificationText, "Последнее сообщение TopNotification загружено.")
-    else
-        sammyStatus.Text = "Пока нет сообщений TopNotification."
-        sammyStatus.TextColor3 = MUTED
-    end
-end)
-
-connect(sammyNextButton.Activated, function()
-    sammyCaptureArmed = not sammyCaptureArmed
-    updateSammyCaptureButton()
-    if sammyCaptureArmed then
-        sammyStatus.Text = "Ожидаю следующее сообщение сверху..."
-        sammyStatus.TextColor3 = YELLOW
-    else
-        sammyStatus.Text = "Захват следующего сообщения отменён."
-        sammyStatus.TextColor3 = MUTED
-    end
-end)
-
-connect(sammyCopyButton.Activated, function()
-    local value = sammyMessageBox.Text
-    if value:gsub("%s", "") == "" then
-        sammyStatus.Text = "Сначала захвати сообщение Sammy."
-        sammyStatus.TextColor3 = MUTED
-        return
-    end
-
-    local clipboardFunction = ENV.setclipboard or ENV.toclipboard or ENV.writeclipboard
-        or _G.setclipboard or _G.toclipboard or _G.writeclipboard
-
-    if type(clipboardFunction) == "function" then
-        local ok = pcall(clipboardFunction, value)
-        if ok then
-            sammyStatus.Text = "Скопировано! Вставь сообщение сюда в чат."
-            sammyStatus.TextColor3 = GREEN
-            return
-        end
-    end
-
-    -- Fallback for executors without clipboard support: select the full TextBox.
-    pcall(function()
-        sammyMessageBox:CaptureFocus()
-        sammyMessageBox.CursorPosition = #value + 1
-        sammyMessageBox.SelectionStart = 1
-    end)
-    sammyStatus.Text = "Буфер обмена недоступен. Текст выделен — нажми Ctrl+C."
-    sammyStatus.TextColor3 = YELLOW
-end)
-
-connect(sammyClearButton.Activated, function()
-    sammyMessageBox.Text = ""
-    ENV.__SAB_SAMMY_SAVED_MESSAGE = ""
-    updateSammyCount()
-    sammyStatus.Text = "Поле очищено."
-    sammyStatus.TextColor3 = MUTED
-end)
-
-updateSammyCount()
-updateSammyCaptureButton()
+--// Sammy Scanner UI and capture logic intentionally removed.
 
 --// ENTITY FINDER REMOVED: Secret Spawn uses model attributes, not a hardcoded name list.
 
@@ -1822,7 +1592,7 @@ local function setCodeMode(nextMode)
     updateCodeModeButtons()
 
     if codeMode == "manual" then
-        setRedeemStatus("MANUAL: код вставится в поле. Нажми Redeem в игре.")
+        setRedeemStatus("MANUAL: собираю все буквы и цифры. Нажми FINISH CODE в скрипте.")
     else
         setRedeemStatus("AUTO: код отправится сам с указанной задержкой.")
     end
@@ -1960,7 +1730,7 @@ local function deliverCode(code)
 
         print("[SAB HUB] MANUAL READY:", code)
 
-        setRedeemStatus("MANUAL: код вставлен. Нажми Redeem в игре.")
+        setRedeemStatus("MANUAL: код собран и вставлен в игровое поле.")
 
         return
 
@@ -2036,7 +1806,7 @@ local function startCollection()
 
     collecting = true
 
-    setRedeemStatus("Сбор начат. Жду части кода...")
+    setRedeemStatus(codeMode == "manual" and "MANUAL: собираю все буквы и цифры..." or "AUTO: сбор кода...")
 
     updateFinishButton()
 
@@ -2102,17 +1872,16 @@ local function addFragment(raw)
     setRedeemStatus(
 
         "Собрано частей: " .. tostring(#fragments)
-
-        .. "\nЖду продолжение или FINISH CODE."
+        .. (codeMode == "manual" and "\nMANUAL: жду FINISH CODE." or "\nAUTO: жду продолжение или цифры.")
 
     )
 
     updateFinishButton()
 
-    if fragment:find("%d") then
-
+    -- AUTO completes as soon as a fragment contains a digit.
+    -- MANUAL keeps collecting every letter/digit until FINISH CODE is pressed.
+    if codeMode == "auto" and fragment:find("%d") then
         finishCollection("digit detected")
-
     end
 
 end
@@ -2260,9 +2029,6 @@ local function watchLabel(label)
         lastLabelText[label] = currentText
 
         -- Reuse the exact TopNotification source already used by Code and Secret detection.
-        -- Sammy Scanner stores the whole current label text as one message.
-        queueSammyNotification(currentText, label)
-
         processNotification(currentText)
 
         if inspectSecretAnnouncement then
@@ -2363,13 +2129,13 @@ connect(finishButton.Activated, function()
 
     if not collecting then
 
-        setRedeemStatus("Сейчас нет собираемого кода.")
+        setRedeemStatus("Код ещё не начался. Ожидаю уведомление Use Code / Code Is.")
 
         return
 
     end
 
-    finishCollection("FINISH CODE button")
+    finishCollection(codeMode == "manual" and "MANUAL FINISH CODE button" or "FINISH CODE button")
 
 end)
 
@@ -3619,8 +3385,6 @@ local function cleanup()
 
     autoBuyActive = false
 
-    sammyCaptureArmed = false
-
     secretToastToken += 1
 
     cancelSecretToastTweens()
@@ -3689,15 +3453,13 @@ task.spawn(setupNotificationWatcher)
 
 print("================================")
 
-print("🍌 SAB HUB v19.1 LOADED | Q Anchored + AUTO/MANUAL code modes")
+print("🍌 SAB HUB v19.2 LOADED | Q Anchored + AUTO/MANUAL code modes")
 
-print("Code modes: AUTO sends after delay | MANUAL fills the box for manual Redeem")
+print("Code modes: AUTO completes on digit | MANUAL waits for FINISH CODE")
 
 print("Hotkey: Q toggles Anchored (also available from the Auto Buy tab)")
 
-print("Categories: Code / Auto Buy / Sammy Scanner")
-
-print("Sammy Scanner: one complete TopNotification message per capture")
+print("Categories: Code / Auto Buy")
 
 print("Secret Detector: cave CustomRarity=Secret + same-model main conveyor confirmation")
 
