@@ -2716,78 +2716,23 @@ local function registerSecretAnnouncement()
         return
     end
     lastSecretAnnouncementAt.brainrot = now
-    pruneSecretCandidates(now)
 
-    local context = {
-        now = now,
-        deadline = now + SECRET_EXIT_TIMEOUT,
-        model = nil,
-        name = nil
+    -- The system chat announcement is enough: show the generic toast immediately.
+    local entry = {
+        time = os.date("%H:%M:%S"),
+        name = "A Secret Brainrot was spawned!",
+        identified = true,
+        toastTitle = "✦  SECRET SPAWNED!",
+        eventType = "brainrot"
     }
-    activeSecretEvents[context] = true
 
-    -- Prefer the newest unused Secret model already detected in the cave.
-    for index = #secretCandidateOrder, 1, -1 do
-        local record = secretCandidateOrder[index]
-        if now - record.createdAt <= SECRET_CANDIDATE_TTL
-            and not record.used
-            and record.model.Parent then
-            if attachSecretCandidate(context, record) then
-                break
-            end
-        end
+    table.insert(secretEntries, 1, entry)
+    while #secretEntries > 20 do
+        table.remove(secretEntries)
     end
 
-    task.spawn(function()
-        local lastSample = 0
-        while alive() and os.clock() < context.deadline do
-            local current = os.clock()
-
-            if not context.model then
-                pruneSecretCandidates(current)
-                for index = #secretCandidateOrder, 1, -1 do
-                    local record = secretCandidateOrder[index]
-                    if current - record.createdAt <= SECRET_CANDIDATE_TTL
-                        and not record.used
-                        and record.model.Parent then
-                        if attachSecretCandidate(context, record) then
-                            break
-                        end
-                    end
-                end
-            end
-
-            if context.model and current - lastSample >= SECRET_TRACK_SAMPLE_INTERVAL then
-                lastSample = current
-                local position = getSecretModelPosition(context.model)
-                if not position then
-                    break
-                end
-
-                local distanceFromCave = (position - SECRET_CAVE_CENTER).Magnitude
-                local distanceToTrack = (position - SECRET_MAIN_TRACK_CENTER).Magnitude
-
-                local carried = false
-                for _, attributeName in ipairs({ "IsCarried", "Carried", "IsHeld", "Held" }) do
-                    if context.model:GetAttribute(attributeName) == true then
-                        carried = true
-                        break
-                    end
-                end
-
-                if not carried
-                    and distanceFromCave >= SECRET_MIN_ROUTE_DISTANCE
-                    and distanceToTrack <= SECRET_TRACK_RADIUS then
-                    finishSecretEvent(context, true)
-                    return
-                end
-            end
-
-            task.wait(0.08)
-        end
-
-        finishSecretEvent(context, false)
-    end)
+    renderSecretEntries()
+    showSecretToast(entry)
 end
 
 local function registerSecretLuckyBlockAnnouncement()
@@ -2820,7 +2765,7 @@ local function registerSecretLuckyBlockAnnouncement()
 
         time = os.date("%H:%M:%S"),
 
-        name = "SECRET LUCKY BLOCK",
+        name = "A Secret Lucky Block was spawned!",
 
         identified = true,
 
