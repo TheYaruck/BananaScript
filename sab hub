@@ -2418,9 +2418,27 @@ local autoInfo = makeLabel(
 
 if UserInputService.TouchEnabled then
 
-    autoBuyButton.Size = UDim2.fromOffset(132, 38)
+    -- Large, easy-to-tap controls for phones; desktop layout stays unchanged.
+    autoBuyButton.Position = UDim2.fromOffset(8, 36)
+    autoBuyButton.Size = UDim2.new(1, -16, 0, 64)
+    autoBuyButton.TextSize = 17
 
-    anchoredButton.Size = UDim2.fromOffset(132, 38)
+    -- Put the interval control on its own full-width row.
+    autoPage:FindFirstChild("INTERVAL (MS)").Position = UDim2.fromOffset(8, 108)
+    autoPage:FindFirstChild("INTERVAL (MS)").Size = UDim2.new(1, -16, 0, 22)
+    autoPage:FindFirstChild("INTERVAL (MS)").TextSize = 13
+
+    msBox.Position = UDim2.fromOffset(8, 132)
+    msBox.Size = UDim2.new(1, -16, 0, 44)
+    msBox.TextSize = 17
+
+    anchoredButton.Position = UDim2.fromOffset(8, 188)
+    anchoredButton.Size = UDim2.new(1, -16, 0, 64)
+    anchoredButton.TextSize = 17
+
+    autoInfo.Position = UDim2.fromOffset(8, 262)
+    autoInfo.Size = UDim2.new(1, -16, 0, 72)
+    autoInfo.TextSize = 11
 
 end
 
