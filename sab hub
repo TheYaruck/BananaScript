@@ -1818,13 +1818,35 @@ local finishCollection
 
 finishCollection = function(reason)
 
-    if not collecting or #fragments == 0 then
+    if not collecting then
+
+        setRedeemStatus("Сбор не активен. Сначала дождись объявления Use Code / Code Is.")
+
+        return
+
+    end
+
+    if #fragments == 0 then
+
+        setRedeemStatus("MANUAL: пока нет частей кода. Ожидаю уведомления...")
+
+        warn("[SAB HUB] FINISH CODE pressed, but no fragments were collected")
+
+        updateFinishButton()
 
         return
 
     end
 
     local code = table.concat(fragments)
+
+    if code == "" then
+
+        setRedeemStatus("Код пустой. Части не удалось прочитать.")
+
+        return
+
+    end
 
     collecting = false
 
@@ -1834,17 +1856,11 @@ finishCollection = function(reason)
 
     updateFinishButton()
 
-    if code == "" then
-
-        setRedeemStatus("Пустой код.")
-
-        return
-
-    end
-
     print("[SAB HUB] COMPLETE CODE:", code)
 
     print("[SAB HUB] Finish reason:", reason)
+
+    setRedeemStatus("MANUAL: собираю код и вставляю целиком...")
 
     deliverCode(code)
 
