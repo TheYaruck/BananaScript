@@ -1724,13 +1724,23 @@ local function deliverCode(code)
 
     if codeMode == "manual" then
 
-        pcall(function()
-            textBox:ReleaseFocus()
+        local submitted = pcall(function()
+
+            textBox:ReleaseFocus(true)
+
         end)
 
-        print("[SAB HUB] MANUAL READY:", code)
+        if submitted then
 
-        setRedeemStatus("MANUAL: код собран и вставлен в игровое поле.")
+            print("[SAB HUB] MANUAL SENT:", code)
+
+            setRedeemStatus("MANUAL: код отправлен через Enter.")
+
+        else
+
+            setRedeemStatus("MANUAL: код вставлен, но Enter отправить не удалось.")
+
+        end
 
         return
 
@@ -1798,6 +1808,32 @@ local function cleanFragment(raw)
 
 end
 
+-- MANUAL preview: show every received fragment in the game's TextBox.
+-- The field is updated as data arrives; submission still waits for FINISH CODE.
+local function updateManualCodePreview()
+
+    if codeMode ~= "manual" or not collecting then
+
+        return
+
+    end
+
+    local textBox = findRedeemBox()
+
+    if not textBox then
+
+        return
+
+    end
+
+    pcall(function()
+
+        textBox.Text = table.concat(fragments)
+
+    end)
+
+end
+
 local function startCollection()
 
     collectionToken += 1
@@ -1805,6 +1841,22 @@ local function startCollection()
     clearFragments()
 
     collecting = true
+
+    if codeMode == "manual" then
+
+        local textBox = findRedeemBox()
+
+        if textBox then
+
+            pcall(function()
+
+                textBox.Text = ""
+
+            end)
+
+        end
+
+    end
 
     setRedeemStatus(codeMode == "manual" and "MANUAL: собираю все буквы и цифры..." or "AUTO: сбор кода...")
 
@@ -1882,6 +1934,9 @@ local function addFragment(raw)
     end
 
     table.insert(fragments, fragment)
+
+    -- Keep the game field synchronized with the collected fragments in MANUAL.
+    updateManualCodePreview()
 
     print("[SAB HUB] Fragment " .. tostring(#fragments) .. ": " .. fragment)
 
