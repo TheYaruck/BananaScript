@@ -1,5 +1,5 @@
 --[[
-    🍌 SAB HUB v19
+    🍌 SAB HUB v19.1
     Banana-themed compact hub for Steal a Brainrot.
     Categories: Code / Auto Buy / Sammy Scanner.
     v19 changes:
@@ -1693,11 +1693,11 @@ local restartButton = makeButton(
 
 makeLabel(
     redeemPage,
-    "SEND DELAY (S)",
+    "DELAY (S)",
     UserInputService.TouchEnabled and UDim2.fromOffset(8, 202) or UDim2.fromOffset(8, 114),
-    UserInputService.TouchEnabled and UDim2.fromOffset(100, 34) or UDim2.fromOffset(116, 30),
+    UserInputService.TouchEnabled and UDim2.fromOffset(76, 34) or UDim2.fromOffset(60, 30),
     MUTED,
-    10
+    UserInputService.TouchEnabled and 9 or 8
 )
 
 local savedCodeDelay = tonumber(ENV.__SAB_CODE_DELAY) or 0
@@ -1705,8 +1705,8 @@ savedCodeDelay = math.floor(math.clamp(savedCodeDelay, 0, 10) * 10 + 0.5) / 10
 
 local codeDelayBox = create("TextBox", {
     Name = "CodeSubmitDelay",
-    Position = UserInputService.TouchEnabled and UDim2.fromOffset(116, 202) or UDim2.fromOffset(132, 114),
-    Size = UserInputService.TouchEnabled and UDim2.fromOffset(196, 34) or UDim2.fromOffset(88, 30),
+    Position = UserInputService.TouchEnabled and UDim2.fromOffset(88, 202) or UDim2.fromOffset(74, 114),
+    Size = UserInputService.TouchEnabled and UDim2.fromOffset(70, 34) or UDim2.fromOffset(54, 30),
     BackgroundColor3 = PANEL_LIGHT,
     BorderSizePixel = 0,
     Text = string.format("%.1f", savedCodeDelay),
@@ -1719,6 +1719,29 @@ local codeDelayBox = create("TextBox", {
     TextXAlignment = Enum.TextXAlignment.Center
 }, redeemPage)
 addCorner(codeDelayBox, 7)
+
+local codeMode = ENV.__SAB_CODE_MODE == "manual" and "manual" or "auto"
+ENV.__SAB_CODE_MODE = codeMode
+
+local autoModeButton = makeButton(
+    redeemPage,
+    "AUTO",
+    UserInputService.TouchEnabled and UDim2.fromOffset(164, 202) or UDim2.fromOffset(134, 114),
+    UserInputService.TouchEnabled and UDim2.fromOffset(70, 34) or UDim2.fromOffset(64, 30),
+    PANEL_LIGHT,
+    WHITE,
+    9
+)
+
+local manualModeButton = makeButton(
+    redeemPage,
+    "MANUAL",
+    UserInputService.TouchEnabled and UDim2.fromOffset(238, 202) or UDim2.fromOffset(202, 114),
+    UserInputService.TouchEnabled and UDim2.fromOffset(74, 34) or UDim2.fromOffset(70, 30),
+    PANEL_LIGHT,
+    WHITE,
+    9
+)
 
 makeLabel(
     redeemPage,
@@ -1768,6 +1791,52 @@ local function setRedeemStatus(message)
     end
 
 end
+
+local function updateCodeModeButtons()
+    local autoSelected = codeMode == "auto"
+
+    autoModeButton.Text = autoSelected and "✓ AUTO" or "AUTO"
+    autoModeButton.BackgroundColor3 = autoSelected and YELLOW or PANEL_LIGHT
+    autoModeButton.TextColor3 = autoSelected and BLACK or WHITE
+
+    manualModeButton.Text = not autoSelected and "✓ MANUAL" or "MANUAL"
+    manualModeButton.BackgroundColor3 = not autoSelected and YELLOW or PANEL_LIGHT
+    manualModeButton.TextColor3 = not autoSelected and BLACK or WHITE
+end
+
+local function setCodeMode(nextMode)
+    if nextMode ~= "auto" and nextMode ~= "manual" then
+        return
+    end
+
+    if codeMode == nextMode then
+        return
+    end
+
+    codeMode = nextMode
+    ENV.__SAB_CODE_MODE = codeMode
+
+    -- Cancel an AUTO countdown that may already be running.
+    deliveryToken += 1
+
+    updateCodeModeButtons()
+
+    if codeMode == "manual" then
+        setRedeemStatus("MANUAL: код вставится в поле. Нажми Redeem в игре.")
+    else
+        setRedeemStatus("AUTO: код отправится сам с указанной задержкой.")
+    end
+end
+
+connect(autoModeButton.Activated, function()
+    setCodeMode("auto")
+end)
+
+connect(manualModeButton.Activated, function()
+    setCodeMode("manual")
+end)
+
+updateCodeModeButtons()
 
 local function clearFragments()
 
@@ -1878,6 +1947,20 @@ local function deliverCode(code)
     if not success then
 
         setRedeemStatus("Ошибка вставки: " .. tostring(err))
+
+        return
+
+    end
+
+    if codeMode == "manual" then
+
+        pcall(function()
+            textBox:ReleaseFocus()
+        end)
+
+        print("[SAB HUB] MANUAL READY:", code)
+
+        setRedeemStatus("MANUAL: код вставлен. Нажми Redeem в игре.")
 
         return
 
@@ -2026,9 +2109,9 @@ local function addFragment(raw)
 
     updateFinishButton()
 
-    if fragment:match("%d+$") then
+    if fragment:find("%d") then
 
-        finishCollection("instant numeric ending")
+        finishCollection("digit detected")
 
     end
 
@@ -3267,34 +3350,41 @@ end)
 
 
 
-connect(anchoredButton.Activated, function()
-
-    anchored = not anchored
+local function setAnchoredState(enabled)
+    anchored = enabled == true
 
     anchoredButton.Text = anchored and "ANCHORED: ON" or "ANCHORED: OFF"
-
     anchoredButton.BackgroundColor3 = anchored and YELLOW or PANEL_LIGHT
-
     anchoredButton.TextColor3 = anchored and BLACK or WHITE
-
-
 
     local char = player.Character or player.CharacterAdded:Wait()
 
     if char then
-
         for _, part in ipairs(char:GetDescendants()) do
-
             if part:IsA("BasePart") then
-
                 part.Anchored = anchored
-
             end
-
         end
+    end
+end
 
+connect(anchoredButton.Activated, function()
+    setAnchoredState(not anchored)
+end)
+
+connect(UserInputService.InputBegan, function(input, gameProcessed)
+    if gameProcessed
+        or input.UserInputType ~= Enum.UserInputType.Keyboard
+        or input.KeyCode ~= Enum.KeyCode.Q then
+        return
     end
 
+    -- Do not toggle Anchored while the player is typing into a TextBox.
+    if UserInputService:GetFocusedTextBox() then
+        return
+    end
+
+    setAnchoredState(not anchored)
 end)
 
 
@@ -3599,7 +3689,11 @@ task.spawn(setupNotificationWatcher)
 
 print("================================")
 
-print("🍌 SAB HUB v19 LOADED | Cave Secret attribute + main conveyor confirmation")
+print("🍌 SAB HUB v19.1 LOADED | Q Anchored + AUTO/MANUAL code modes")
+
+print("Code modes: AUTO sends after delay | MANUAL fills the box for manual Redeem")
+
+print("Hotkey: Q toggles Anchored (also available from the Auto Buy tab)")
 
 print("Categories: Code / Auto Buy / Sammy Scanner")
 
